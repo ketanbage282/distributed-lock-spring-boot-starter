@@ -1,1 +1,2 @@
 com.github.ketanbage282.distributed_lock_spring_boot_starter.DistributedLockAutoConfiguration
+com.github.ketanbage282.distributed_lock_spring_boot_starter.DistributedLockAspectAutoConfiguration

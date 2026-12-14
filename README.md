@@ -68,6 +68,13 @@ distributed-lock:
 | `distributed-lock.watchdog` | `true` | Keep extending the lease while the method runs |
 | `distributed-lock.on-store-failure` | `FAIL_CLOSED` | Redis down: `FAIL_CLOSED` throws, `FAIL_OPEN` runs without the lock |
 
+## Usage
+Use the annotation on a public method of a Spring bean, and call it from another bean. Calls from inside the same class and private methods are not intercepted (a Spring proxy limitation).
+
+Parameter names are available in the key expression (`#seatId`), and so are `#p0` and `#a0`. Compile with `-parameters` (the default with `spring-boot-starter-parent`).
+
+If the method is also `@Transactional`, the lock is taken before the transaction starts and released after it commits.
+
 ## Behaviour
 
 | Case | Result |
@@ -94,7 +101,7 @@ distributed-lock:
 ## Roadmap
 
 - [x] Lock core (acquire, safe release)
-- [ ] `@DistributedLock` aspect
+- [x] `@DistributedLock` aspect
 - [ ] Lease renewal
 - [ ] Failure modes and metrics
 - [ ] Fencing tokens
