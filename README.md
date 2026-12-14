@@ -1,0 +1,109 @@
+# distributed-lock-spring-boot-starter
+
+[![CI](https://github.com/ketanbage282/distributed-lock-spring-boot-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/ketanbage282/distributed-lock-spring-boot-starter/actions/workflows/ci.yml)
+[![](https://jitpack.io/v/ketanbage282/distributed-lock-spring-boot-starter.svg)](https://jitpack.io/#ketanbage282/distributed-lock-spring-boot-starter)
+
+Distributed locks for Spring Boot with a single annotation, backed by Redis.
+
+> **Status: in development.** The API below is the planned design.
+
+## Why
+
+When several app instances run the same code, `synchronized` is not enough. Two instances can book the same seat, run the same scheduled job twice, or update the same account at once. This starter gives you a lock that works across instances, with safe release and automatic expiry.
+
+## Install (JitPack)
+
+```xml
+<repositories>
+  <repository>
+    <id>jitpack.io</id>
+    <url>https://jitpack.io</url>
+  </repository>
+</repositories>
+
+<dependency>
+  <groupId>com.github.ketanbage282</groupId>
+  <artifactId>distributed-lock-spring-boot-starter</artifactId>
+  <version>v0.1.0</version>
+</dependency>
+```
+
+Your app needs Spring Data Redis and a running Redis.
+
+## Usage
+
+```java
+@DistributedLock(key = "'seat:' + #seatId", waitTime = "2s", leaseTime = "30s")
+public Booking bookSeat(String seatId, String userId) {
+    // only one caller per seatId runs this at a time, across all instances
+}
+```
+
+| Attribute | Meaning |
+|---|---|
+| `key` | SpEL expression for the lock key |
+| `waitTime` | How long to wait for the lock (default `0s`, fail immediately) |
+| `leaseTime` | How long the lock lives if it is never released |
+
+If the lock can't be acquired in time, `LockNotAcquiredException` is thrown (mapped to `409 Conflict` in web apps).
+
+## Configuration
+
+```yaml
+distributed-lock:
+  enabled: true
+  key-prefix: "lock:"
+  default-wait-time: 0s
+  default-lease-time: 30s
+  watchdog: true
+  on-store-failure: FAIL_CLOSED
+```
+
+| Property | Default | Meaning |
+|---|---|---|
+| `distributed-lock.enabled` | `true` | Turn the starter on or off |
+| `distributed-lock.key-prefix` | `lock:` | Prefix for Redis keys |
+| `distributed-lock.default-wait-time` | `0s` | Wait time when the annotation does not set one |
+| `distributed-lock.default-lease-time` | `30s` | Lease time when the annotation does not set one |
+| `distributed-lock.watchdog` | `true` | Keep extending the lease while the method runs |
+| `distributed-lock.on-store-failure` | `FAIL_CLOSED` | Redis down: `FAIL_CLOSED` throws, `FAIL_OPEN` runs without the lock |
+
+## Behaviour
+
+| Case | Result |
+|---|---|
+| Lock is free | Acquired, method runs, lock released |
+| Lock is held, `waitTime` not over | Waits, then acquires when it frees up |
+| Lock is held, `waitTime` over | `LockNotAcquiredException` |
+| Holder crashes | Lock expires after `leaseTime` |
+| Method runs longer than `leaseTime` | Watchdog extends the lease while the method runs |
+| Redis unavailable | Throws (`FAIL_CLOSED`) or runs without the lock (`FAIL_OPEN`) |
+
+## How it works
+
+1. Acquire: `SET key <random token> NX PX <lease>`.
+2. Release: a Lua script deletes the key only if its value is still your token.
+3. A watchdog renews the lease with an owner-checked Lua `PEXPIRE` while the method runs.
+
+## Limitations
+
+- One Redis instance, not Redlock. A Redis failover can let two holders overlap briefly.
+- A long GC pause or network stall can outlast the lease. For strict correctness use fencing tokens (planned).
+- Not reentrant: a thread asking for a key it already holds waits and times out.
+
+## Roadmap
+
+- [ ] Lock core (acquire, safe release)
+- [ ] `@DistributedLock` aspect
+- [ ] Lease renewal
+- [ ] Failure modes and metrics
+- [ ] Fencing tokens
+- [ ] v0.1.0 release
+
+## Requirements
+
+Java 17+, Spring Boot 4.x, Redis 6+.
+
+## License
+
+MIT
