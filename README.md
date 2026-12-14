@@ -93,7 +93,7 @@ distributed-lock:
 
 ## Roadmap
 
-- [ ] Lock core (acquire, safe release)
+- [x] Lock core (acquire, safe release)
 - [ ] `@DistributedLock` aspect
 - [ ] Lease renewal
 - [ ] Failure modes and metrics
