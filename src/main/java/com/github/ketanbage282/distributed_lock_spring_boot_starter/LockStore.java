@@ -10,4 +10,7 @@ public interface LockStore {
 
     /** Deletes the lock only if the token still owns it. Returns true if this call released it. */
     boolean release(String key, String token);
+
+    /** Resets the lease to the given duration, only if the token still owns the lock. */
+    boolean renew(String key, String token, Duration lease);
 }

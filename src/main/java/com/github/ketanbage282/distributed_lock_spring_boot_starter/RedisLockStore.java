@@ -18,6 +18,14 @@ public class RedisLockStore implements LockStore {
             return 0
             """, Long.class);
 
+    // Extend the key's expiry only if its value is still my token.
+    private static final DefaultRedisScript<Long> RENEW = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) == ARGV[1] then
+              return redis.call('PEXPIRE', KEYS[1], ARGV[2])
+            end
+            return 0
+            """, Long.class);
+
     private final StringRedisTemplate redis;
     private final String keyPrefix;
 
@@ -38,5 +46,12 @@ public class RedisLockStore implements LockStore {
     public boolean release(String key, String token) {
         Long deleted = redis.execute(RELEASE, List.of(keyPrefix + key), token);
         return Long.valueOf(1).equals(deleted);
+    }
+
+    @Override
+    public boolean renew(String key, String token, Duration lease) {
+        Long renewed = redis.execute(RENEW, List.of(keyPrefix + key), token,
+                String.valueOf(Math.max(1, lease.toMillis())));
+        return Long.valueOf(1).equals(renewed);
     }
 }

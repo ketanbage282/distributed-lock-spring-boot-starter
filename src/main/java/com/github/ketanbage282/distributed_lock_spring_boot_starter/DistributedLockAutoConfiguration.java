@@ -1,5 +1,6 @@
 package com.github.ketanbage282.distributed_lock_spring_boot_starter;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -24,10 +25,20 @@ public class DistributedLockAutoConfiguration {
         return new RedisLockStore(redis, props.getKeyPrefix());
     }
 
+    @Bean(destroyMethod = "shutdown")
+    @ConditionalOnBean(LockStore.class)
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(prefix = "distributed-lock", name = "watchdog",
+            havingValue = "true", matchIfMissing = true)
+    public LeaseWatchdog leaseWatchdog(LockStore store) {
+        return new LeaseWatchdog(store);
+    }
+
     @Bean
     @ConditionalOnBean(LockStore.class)
     @ConditionalOnMissingBean
-    public DistributedLockClient distributedLockClient(LockStore store) {
-        return new DistributedLockClient(store);
+    public DistributedLockClient distributedLockClient(LockStore store,
+                                                       ObjectProvider<LeaseWatchdog> watchdog) {
+        return new DistributedLockClient(store, watchdog.getIfAvailable());
     }
 }

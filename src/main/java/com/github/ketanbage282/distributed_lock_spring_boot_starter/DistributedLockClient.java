@@ -11,9 +11,15 @@ public class DistributedLockClient {
     private static final long MAX_SLEEP_MILLIS = 50;
 
     private final LockStore store;
+    private final LeaseWatchdog watchdog; // null means no lease renewal
 
     public DistributedLockClient(LockStore store) {
+        this(store, null);
+    }
+
+    public DistributedLockClient(LockStore store, LeaseWatchdog watchdog) {
         this.store = store;
+        this.watchdog = watchdog;
     }
 
     /**
@@ -31,7 +37,11 @@ public class DistributedLockClient {
         while (true) {
             Optional<String> token = store.tryAcquire(key, leaseTime);
             if (token.isPresent()) {
-                return Optional.of(new LockHandle(store, key, token.get()));
+                LockHandle handle = new LockHandle(store, key, token.get());
+                if (watchdog != null) {
+                    handle.attachRenewal(watchdog.start(handle, leaseTime));
+                }
+                return Optional.of(handle);
             }
             long remainingNanos = deadline - System.nanoTime();
             if (remainingNanos <= 0) {

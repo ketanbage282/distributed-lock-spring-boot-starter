@@ -1,4 +1,3 @@
-
 package com.github.ketanbage282.distributed_lock_spring_boot_starter;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -14,10 +13,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import com.github.ketanbage282.distributed_lock_spring_boot_starter.DistributedLock;
-import com.github.ketanbage282.distributed_lock_spring_boot_starter.DistributedLockAspectAutoConfiguration;
-import com.github.ketanbage282.distributed_lock_spring_boot_starter.DistributedLockAutoConfiguration;
-import com.github.ketanbage282.distributed_lock_spring_boot_starter.LockNotAcquiredException;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -39,34 +34,26 @@ class DistributedLockAspectTest {
 
     public static class SeatService {
 
-        final AtomicInteger running = new AtomicInteger();
-        final AtomicInteger maxRunning = new AtomicInteger();
+        private final AtomicInteger running = new AtomicInteger();
+        private final AtomicInteger maxRunning = new AtomicInteger();
 
-        public int getRunning() {
+        // Spring wraps this bean in a proxy. Read the counters through these methods,
+        // never through the fields, because a field read on a proxy does not reach the real object.
+        public int running() {
             return running.get();
         }
 
-        public int getMaxRunning() {
+        public int maxRunning() {
             return maxRunning.get();
         }
 
-        @DistributedLock(
-                key = "'seat:' + #seatId",
-                waitTime = "10s",
-                leaseTime = "10s"
-        )
-        public String book(String seatId, long holdMillis)
-                throws InterruptedException {
+        @DistributedLock(key = "'seat:' + #seatId", waitTime = "10s", leaseTime = "10s")
+        public String book(String seatId, long holdMillis) throws InterruptedException {
             return hold(seatId, holdMillis);
         }
 
-        @DistributedLock(
-                key = "'busy:' + #id",
-                waitTime = "0s",
-                leaseTime = "10s"
-        )
-        public String busy(String id, long holdMillis)
-                throws InterruptedException {
+        @DistributedLock(key = "'busy:' + #id", waitTime = "0s", leaseTime = "10s")
+        public String busy(String id, long holdMillis) throws InterruptedException {
             return hold(id, holdMillis);
         }
 
@@ -75,12 +62,14 @@ class DistributedLockAspectTest {
             throw new IllegalStateException("boom");
         }
 
-        private String hold(String id, long millis)
-                throws InterruptedException {
+        @DistributedLock(key = "'long:' + #id", waitTime = "0s", leaseTime = "1s")
+        public String longRunning(String id, long holdMillis) throws InterruptedException {
+            return hold(id, holdMillis);
+        }
 
+        private String hold(String id, long millis) throws InterruptedException {
             int now = running.incrementAndGet();
             maxRunning.accumulateAndGet(now, Math::max);
-
             try {
                 Thread.sleep(millis);
                 return id;
@@ -91,20 +80,16 @@ class DistributedLockAspectTest {
     }
 
     @Configuration
-    @EnableAspectJAutoProxy(proxyTargetClass = true)
+    @EnableAspectJAutoProxy
     static class TestConfig {
 
         @Bean
         LettuceConnectionFactory connectionFactory() {
-            return new LettuceConnectionFactory(
-                    REDIS.getHost(),
-                    REDIS.getMappedPort(6379)
-            );
+            return new LettuceConnectionFactory(REDIS.getHost(), REDIS.getMappedPort(6379));
         }
 
         @Bean
-        StringRedisTemplate stringRedisTemplate(
-                LettuceConnectionFactory factory) {
+        StringRedisTemplate stringRedisTemplate(LettuceConnectionFactory factory) {
             return new StringRedisTemplate(factory);
         }
 
@@ -114,46 +99,47 @@ class DistributedLockAspectTest {
         }
     }
 
-    private final ApplicationContextRunner runner =
-            new ApplicationContextRunner()
-                    .withUserConfiguration(TestConfig.class)
-                    .withConfiguration(AutoConfigurations.of(
-                            DistributedLockAutoConfiguration.class,
-                            DistributedLockAspectAutoConfiguration.class
-                    ));
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withUserConfiguration(TestConfig.class)
+            .withConfiguration(AutoConfigurations.of(
+                    DistributedLockAutoConfiguration.class,
+                    DistributedLockAspectAutoConfiguration.class));
 
     private static String uniqueId() {
         return UUID.randomUUID().toString();
+    }
+
+    private static void waitUntilRunning(SeatService service) throws InterruptedException {
+        long end = System.currentTimeMillis() + 5000;
+        while (service.running() == 0) {
+            if (System.currentTimeMillis() > end) {
+                throw new AssertionError("The first caller never started");
+            }
+            Thread.sleep(20);
+        }
     }
 
     @Test
     void callsWithTheSameKeyRunOneAtATime() {
         runner.run(ctx -> {
             SeatService service = ctx.getBean(SeatService.class);
-
             String seat = uniqueId();
-
             ExecutorService pool = Executors.newFixedThreadPool(8);
             CountDownLatch start = new CountDownLatch(1);
             List<Future<String>> futures = new ArrayList<>();
-
             for (int i = 0; i < 8; i++) {
                 futures.add(pool.submit(() -> {
                     start.await();
                     return service.book(seat, 100);
                 }));
             }
-
             start.countDown();
 
             for (Future<String> future : futures) {
-                assertThat(future.get(30, TimeUnit.SECONDS))
-                        .isEqualTo(seat);
+                assertThat(future.get(30, TimeUnit.SECONDS)).isEqualTo(seat);
             }
-
             pool.shutdown();
-
-            assertThat(service.getMaxRunning()).isEqualTo(1);
+            assertThat(service.maxRunning()).isEqualTo(1);
         });
     }
 
@@ -161,31 +147,24 @@ class DistributedLockAspectTest {
     void callsWithDifferentKeysRunInParallel() {
         runner.run(ctx -> {
             SeatService service = ctx.getBean(SeatService.class);
-
             String seatA = uniqueId();
             String seatB = uniqueId();
-
             ExecutorService pool = Executors.newFixedThreadPool(2);
             CountDownLatch start = new CountDownLatch(1);
-
             Future<String> a = pool.submit(() -> {
                 start.await();
                 return service.book(seatA, 500);
             });
-
             Future<String> b = pool.submit(() -> {
                 start.await();
                 return service.book(seatB, 500);
             });
-
             start.countDown();
 
             a.get(30, TimeUnit.SECONDS);
             b.get(30, TimeUnit.SECONDS);
-
             pool.shutdown();
-
-            assertThat(service.getMaxRunning()).isEqualTo(2);
+            assertThat(service.maxRunning()).isEqualTo(2);
         });
     }
 
@@ -193,15 +172,11 @@ class DistributedLockAspectTest {
     void lockIsReleasedWhenTheMethodThrows() {
         runner.run(ctx -> {
             SeatService service = ctx.getBean(SeatService.class);
-
             String id = uniqueId();
 
-            assertThatThrownBy(() -> service.failing(id))
-                    .isInstanceOf(IllegalStateException.class);
-
-            // The lock should be released after the method throws.
-            assertThatThrownBy(() -> service.failing(id))
-                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> service.failing(id)).isInstanceOf(IllegalStateException.class);
+            // The default wait time is zero. If the lock had leaked, this would be LockNotAcquiredException.
+            assertThatThrownBy(() -> service.failing(id)).isInstanceOf(IllegalStateException.class);
         });
     }
 
@@ -209,33 +184,31 @@ class DistributedLockAspectTest {
     void busyLockWithZeroWaitThrowsLockNotAcquired() {
         runner.run(ctx -> {
             SeatService service = ctx.getBean(SeatService.class);
-
             String id = uniqueId();
-
             ExecutorService pool = Executors.newSingleThreadExecutor();
+            Future<String> holder = pool.submit(() -> service.busy(id, 1500));
 
-            Future<String> holder = pool.submit(
-                    () -> service.busy(id, 1500)
-            );
+            waitUntilRunning(service);
 
-            long end = System.currentTimeMillis() + 5000;
+            assertThatThrownBy(() -> service.busy(id, 0)).isInstanceOf(LockNotAcquiredException.class);
+            assertThat(holder.get(10, TimeUnit.SECONDS)).isEqualTo(id);
+            pool.shutdown();
+        });
+    }
 
-            while (service.getRunning() == 0) {
-                if (System.currentTimeMillis() > end) {
-                    throw new AssertionError(
-                            "The first caller never started"
-                    );
-                }
+    @Test
+    void longMethodKeepsTheLockPastItsLease() {
+        runner.run(ctx -> {
+            SeatService service = ctx.getBean(SeatService.class);
+            String id = uniqueId();
+            ExecutorService pool = Executors.newSingleThreadExecutor();
+            Future<String> holder = pool.submit(() -> service.longRunning(id, 2500));
 
-                Thread.sleep(20);
-            }
+            waitUntilRunning(service);
+            Thread.sleep(1800); // longer than the 1 s lease
 
-            assertThatThrownBy(() -> service.busy(id, 0))
-                    .isInstanceOf(LockNotAcquiredException.class);
-
-            assertThat(holder.get(10, TimeUnit.SECONDS))
-                    .isEqualTo(id);
-
+            assertThatThrownBy(() -> service.longRunning(id, 0)).isInstanceOf(LockNotAcquiredException.class);
+            assertThat(holder.get(10, TimeUnit.SECONDS)).isEqualTo(id);
             pool.shutdown();
         });
     }
