@@ -13,7 +13,10 @@ public class DistributedLockProperties {
     private Duration defaultLeaseTime = Duration.ofSeconds(30);
     private boolean watchdog = true;
     private int order = Ordered.HIGHEST_PRECEDENCE + 100;
+    private StoreFailureMode onStoreFailure = StoreFailureMode.FAIL_CLOSED;
 
+    public StoreFailureMode getOnStoreFailure() { return onStoreFailure; }
+    public void setOnStoreFailure(StoreFailureMode onStoreFailure) { this.onStoreFailure = onStoreFailure; }
     public int getOrder() { return order; }
     public void setOrder(int order) { this.order = order; }
     public boolean isEnabled() { return enabled; }

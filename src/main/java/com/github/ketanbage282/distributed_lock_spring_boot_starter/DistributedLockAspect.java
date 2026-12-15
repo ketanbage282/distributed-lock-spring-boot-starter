@@ -34,7 +34,16 @@ public class DistributedLockAspect implements Ordered {
         Duration waitTime = Durations.parse(distributedLock.waitTime(), props.getDefaultWaitTime());
         Duration leaseTime = Durations.parse(distributedLock.leaseTime(), props.getDefaultLeaseTime());
 
-        LockHandle handle = client.acquire(key, waitTime, leaseTime); // throws LockNotAcquiredException
+        LockHandle handle;
+        try {
+            handle = client.acquire(key, waitTime, leaseTime); // may throw LockNotAcquiredException
+        } catch (LockStoreException e) {
+            if (props.getOnStoreFailure() == StoreFailureMode.FAIL_OPEN) {
+                log.warn("Lock store unavailable, running without the lock '{}' (fail-open)", key, e);
+                return joinPoint.proceed();
+            }
+            throw e; // FAIL_CLOSED: nothing runs without the lock
+        }
         try {
             return joinPoint.proceed();
         } finally {

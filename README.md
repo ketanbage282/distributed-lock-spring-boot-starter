@@ -86,6 +86,27 @@ If the method is also `@Transactional`, the lock is taken before the transaction
 | Method runs longer than `leaseTime` | Watchdog extends the lease while the method runs |
 | Redis unavailable | Throws (`FAIL_CLOSED`) or runs without the lock (`FAIL_OPEN`) |
 
+## Errors
+
+| Exception | When | Status in Spring MVC |
+|---|---|---|
+| `LockNotAcquiredException` | The lock could not be acquired within `waitTime` | `409 Conflict` |
+| `LockStoreException` | Redis could not be reached (`FAIL_CLOSED`) | `503 Service Unavailable` |
+
+Both are public, so an application can map them differently with its own `@ExceptionHandler`.
+
+## Metrics
+
+If Micrometer is on the classpath and a `MeterRegistry` bean exists, the starter publishes:
+
+| Metric | Tag | Values |
+|---|---|---|
+| `lock.acquisitions` | `outcome` | `acquired`, `timeout`, `store_unavailable` |
+| `lock.releases` | `outcome` | `released`, `lease_lost`, `error` |
+| `lock.wait` (timer) | none | time spent waiting for the lock |
+
+`lease_lost` means the lock expired or was removed before the method finished. Without Micrometer the starter runs normally and records nothing.
+
 ## How it works
 
 1. Acquire: `SET key <random token> NX PX <lease>`.

@@ -9,14 +9,16 @@ public final class LockHandle implements AutoCloseable {
     private final LockStore store;
     private final String key;
     private final String token;
+    private final LockMetrics metrics;
     private final AtomicBoolean released = new AtomicBoolean(false);
     private volatile boolean lost;
     private volatile ScheduledFuture<?> renewal;
 
-    LockHandle(LockStore store, String key, String token) {
+    LockHandle(LockStore store, String key, String token, LockMetrics metrics) {
         this.store = store;
         this.key = key;
         this.token = token;
+        this.metrics = metrics;
     }
 
     public String key() {
@@ -50,6 +52,8 @@ public final class LockHandle implements AutoCloseable {
     /**
      * Releases the lock. Returns true if this call really released it, and false if it was
      * already released or had expired and belongs to someone else now.
+     *
+     * @throws LockStoreException if the lock store could not be reached
      */
     public boolean release() {
         if (!released.compareAndSet(false, true)) {
@@ -59,7 +63,15 @@ public final class LockHandle implements AutoCloseable {
         if (future != null) {
             future.cancel(false); // stop renewing before deleting the key
         }
-        return store.release(key, token);
+        boolean deleted;
+        try {
+            deleted = store.release(key, token);
+        } catch (RuntimeException e) {
+            metrics.release("error");
+            throw new LockStoreException("Could not release lock '" + key + "'", e);
+        }
+        metrics.release(deleted ? "released" : "lease_lost");
+        return deleted;
     }
 
     @Override
