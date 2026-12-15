@@ -125,7 +125,7 @@ If Micrometer is on the classpath and a `MeterRegistry` bean exists, the starter
 - [x] `@DistributedLock` aspect
 - [x] Lease renewal
 - [x] Failure modes and metrics
-- [ ] Fencing tokens
+- [x] Demo App
 - [ ] v0.1.0 release
 
 ## Requirements

@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: distributed-lock-demo
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+server:
+  error:
+    include-message: always
+
+instance:
+  name: local
+
+distributed-lock:
+  default-lease-time: 10s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
