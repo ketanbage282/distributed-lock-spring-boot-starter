@@ -5,8 +5,7 @@
 
 Distributed locks for Spring Boot with a single annotation, backed by Redis.
 
-> **Status: in development.** The API below is the planned design.
-
+> **Status: v0.1.0.** First release. The lock core, `@DistributedLock` aspect, lease renewal, failure modes and metrics are implemented and covered by tests, including two-instance behaviour in the demo.
 ## Why
 
 When several app instances run the same code, `synchronized` is not enough. Two instances can book the same seat, run the same scheduled job twice, or update the same account at once. This starter gives you a lock that works across instances, with safe release and automatic expiry.
@@ -113,20 +112,20 @@ If Micrometer is on the classpath and a `MeterRegistry` bean exists, the starter
 2. Release: a Lua script deletes the key only if its value is still your token.
 3. A watchdog renews the lease with an owner-checked Lua `PEXPIRE` while the method runs.
 
-## Limitations
-
 - One Redis instance, not Redlock. A Redis failover can let two holders overlap briefly.
 - A long GC pause or network stall can outlast the lease. For strict correctness use fencing tokens (planned).
 - Not reentrant: a thread asking for a key it already holds waits and times out.
-
+- If the lock is lost while a method is running, the method is not stopped. A warning is logged and `LockHandle.isLost()` becomes true.
 ## Roadmap
 
 - [x] Lock core (acquire, safe release)
 - [x] `@DistributedLock` aspect
 - [x] Lease renewal
 - [x] Failure modes and metrics
-- [x] Demo App
-- [ ] v0.1.0 release
+- [x] Demo app
+- [x] v0.1.0 release
+
+Planned for later: fencing tokens, reentrant locks, Redlock (multiple Redis nodes).
 
 ## Requirements
 

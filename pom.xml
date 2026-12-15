@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.github.ketanbage282</groupId>
 	<artifactId>distributed-lock-spring-boot-starter</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
+	<version>0.1.0</version>
 	<name>distributed-lock-spring-boot-starter</name>
 	<description>Distributed locks for Spring Boot with a single annotation, backed by Redis.</description>
 	<url/>
