@@ -123,8 +123,8 @@ If Micrometer is on the classpath and a `MeterRegistry` bean exists, the starter
 
 - [x] Lock core (acquire, safe release)
 - [x] `@DistributedLock` aspect
-- [ ] Lease renewal
-- [ ] Failure modes and metrics
+- [x] Lease renewal
+- [x] Failure modes and metrics
 - [ ] Fencing tokens
 - [ ] v0.1.0 release
 
